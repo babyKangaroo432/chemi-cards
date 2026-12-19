@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chemi-Cards — Lab Deckbuilder Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            lab: {
+              bg: '#090d16',
+              panel: '#111827',
+              card: '#161f33',
+              border: '#25314d',
+              accent: '#38bdf8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background:
+        radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.08), transparent 35%),
+        radial-gradient(circle at 85% 80%, rgba(168, 85, 247, 0.08), transparent 40%),
+        #090d16;
+      color: #f1f5f9;
+      min-height: 100vh;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Reaction Fire & Damage Animations */
+    @keyframes reactionPulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55); }
+      45% { transform: scale(1.02); box-shadow: 0 0 28px 6px rgba(56, 189, 248, 0.25); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+    }
+    .animate-react {
+      animation: reactionPulse 0.55s ease-out;
+    }
+
+    @keyframes shakeX {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .animate-shake {
+      animation: shakeX 0.35s ease-in-out;
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(8px) scale(0.95); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.25s ease-out forwards;
+    }
+
+    .card-hover {
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .card-hover:hover:not(:disabled) {
+      transform: translateY(-4px);
+    }
+
+    .glow-ready {
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.28), inset 0 0 0 1px rgba(56, 189, 248, 0.5);
+    }
+    .glow-reaction {
+      box-shadow: 0 0 18px rgba(251, 146, 60, 0.32), inset 0 0 0 1px rgba(251, 146, 60, 0.65);
+    }
+
+    /* Subtle lab grid background inside table */
+    .lab-grid {
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-sky-500/30">
+
+  <!-- App Shell -->
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 py-3 sm:py-4 flex flex-col gap-3 min-h-screen">
+
+    <!-- 1. TOP OPPONENT HUD -->
+    <header id="opponent-hud" class="rounded-2xl bg-slate-900/85 border border-slate-700/70 backdrop-blur-md p-3 sm:p-4 shadow-xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-rose-500/25 to-purple-600/25 border border-rose-500/40 flex items-center justify-center text-xl shadow-inner">
+            &#9879;
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-sm sm:text-base font-bold tracking-wide text-slate-100">AUTO-CHEMIST BOT</h1>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">OPPONENT</span>
+            </div>
+            <p id="opponent-status" class="text-xs text-slate-400">Waiting for your reaction chain...</p>
+          </div>
+        </div>
+
+        <!-- Opponent Stats & Health Bar -->
+        <div class="flex items-center gap-3 sm:gap-5 flex-1 max-w-md justify-end">
+          <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/30 min-w-[78px] justify-center">
+            <span class="text-sky-300 text-sm">&#128737;</span>
+            <span class="text-xs uppercase tracking-wider text-sky-300/80 font-semibold">Shd</span>
+            <span id="opp-shield" class="font-mono font-bold text-sky-200 text-sm">0</span>
+          </div>
+
+          <div class="flex-1 min-w-[140px]">
+            <div class="flex justify-between text-xs font-mono mb-1">
+              <span class="text-rose-300 font-semibold">HP</span>
+              <span class="text-slate-200 font-bold"><span id="opp-hp">30</span> / 30</span>
+            </div>
+            <div class="h-3.5 w-full rounded-full bg-slate-800 border border-slate-700 overflow-hidden p-0.5">
+              <div id="opp-hp-bar" class="h-full rounded-full bg-gradient-to-r from-rose-600 to-rose-400 transition-all duration-300" style="width: 100%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. CENTER LAB TABLE -->
+    <main id="lab-table" class="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1">
+
+      <!-- Active Bench (5 cols on lg) -->
+      <section class="lg:col-span-5 rounded-2xl bg-slate-900/75 border border-slate-700/70 lab-grid p-3 sm:p-4 flex flex-col gap-3 shadow-xl">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-sky-300 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              Active Bench
+            </h2>
+            <p class="text-[11px] text-slate-400">Formed molecules ready to fuel reactions</p>
+          </div>
+          <span id="bench-total" class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">0 mols</span>
+        </div>
+
+        <div id="bench-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 min-h-[140px] content-start">
+          <!-- Molecule cards rendered via JS -->
+        </div>
+      </section>
+
+      <!-- Available Reactions Panel (4 cols on lg) -->
+      <section class="lg:col-span-4 rounded-2xl bg-slate-900/75 border border-slate-700/70 p-3 sm:p-4 flex flex-col gap-3 shadow-xl">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-300 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              Reactions
+            </h2>
+            <p class="text-[11px] text-slate-400">Needs Bench inputs + Hand catalyst + 1 Energy</p>
+          </div>
+          <span id="next-combo-badge" class="text-[11px] font-mono px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30">Next: x1</span>
+        </div>
+
+        <div id="reactions-list" class="flex flex-col gap-2.5 flex-1">
+          <!-- Reaction buttons rendered via JS -->
+        </div>
+      </section>
+
+      <!-- Reaction Log Feed (3 cols on lg) -->
+      <section class="lg:col-span-3 rounded-2xl bg-slate-900/75 border border-slate-700/70 p-3 sm:p-4 flex flex-col gap-2 shadow-xl max-h-[300px] lg:max-h-none">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            Reaction Log
+          </h2>
+          <span id="turn-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">Turn 1</span>
+        </div>
+        <div id="reaction-log" class="flex-1 overflow-y-auto space-y-1.5 pr-1 text-xs font-mono min-h-[120px]">
+          <!-- Log entries rendered via JS -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 3. PLAYER ZONE (BOTTOM) -->
+    <footer class="rounded-2xl bg-slate-900/90 border border-slate-700/80 backdrop-blur-md p-3 sm:p-4 shadow-2xl flex flex-col gap-3">
+
+      <!-- Player Status Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+        <!-- HP, Shield, Energy, Combo -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+            <span class="text-xs font-semibold text-emerald-300 uppercase">HP</span>
+            <div class="w-20 sm:w-28 h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="player-hp-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300" style="width: 100%;"></div>
+            </div>
+            <span class="font-mono text-xs sm:text-sm font-bold text-slate-100"><span id="player-hp">30</span>/30</span>
+          </div>
+
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/30">
+            <span class="text-sky-300 text-xs font-semibold uppercase">Shd</span>
+            <span id="player-shield" class="font-mono text-sm font-bold text-sky-200">0</span>
+          </div>
+
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-400/30">
+            <span class="text-amber-300 text-xs font-semibold uppercase">Energy</span>
+            <span id="player-energy" class="font-mono text-sm font-bold text-amber-200">2</span>
+          </div>
+
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-purple-500/10 border border-purple-400/30">
+            <span class="text-purple-300 text-xs font-semibold uppercase">Combo</span>
+            <span id="combo-counter" class="font-mono text-sm font-bold text-purple-200">0</span>
+          </div>
+
+          <div class="hidden sm:flex items-center gap-2 text-[11px] font-mono text-slate-400 pl-1">
+            <span>Deck: <strong id="deck-count" class="text-slate-200">0</strong></span>
+            <span>&bull;</span>
+            <span>Discard: <strong id="discard-count" class="text-slate-200">0</strong></span>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-2">
+          <button id="btn-reset" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition cursor-pointer">
+            Reset Game
+          </button>
+          <button id="btn-end-turn" class="px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white shadow-lg shadow-sky-500/20 border border-sky-300/30 transition cursor-pointer">
+            End Turn &rarr;
+          </button>
+        </div>
+      </div>
+
+      <!-- Staging Beaker + Available Bonds -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <!-- Staging Beaker -->
+        <div class="md:col-span-5 rounded-xl bg-slate-950/70 border border-slate-700/70 p-2.5 sm:p-3 flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">Staging Beaker <span class="text-slate-500 font-normal normal-case">(click atom to return)</span></span>
+            <button id="btn-clear-beaker" class="text-[10px] font-mono text-slate-400 hover:text-slate-200 underline cursor-pointer">Return All</button>
+          </div>
+          <div id="beaker-atoms" class="flex flex-wrap items-center gap-1.5 min-h-[38px]">
+            <!-- Committed atoms rendered via JS -->
+          </div>
+        </div>
+
+        <!-- Available Bonds -->
+        <div class="md:col-span-7 rounded-xl bg-slate-950/70 border border-slate-700/70 p-2.5 sm:p-3 flex flex-col gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">Available Bonds <span class="text-slate-500 font-normal normal-case">(free action &bull; builds onto Bench)</span></span>
+          <div id="bonds-grid" class="flex flex-wrap items-center gap-2 min-h-[38px]">
+            <!-- Bond buttons rendered via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Hand -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Your Hand <span class="text-slate-500 font-normal normal-case">(click an Element to stage in Beaker &bull; Catalysts trigger Reactions above)</span></span>
+          <span class="sm:hidden text-[11px] font-mono text-slate-400">D:<strong id="deck-count-sm" class="text-slate-200">0</strong> / X:<strong id="discard-count-sm" class="text-slate-200">0</strong></span>
+        </div>
+        <div id="hand-container" class="flex flex-wrap sm:flex-nowrap items-stretch gap-2 overflow-x-auto pb-1">
+          <!-- Cards rendered via JS -->
+        </div>
+      </div>
+
+    </footer>
+  </div>
+
+  <!-- 4. VICTORY / DEFEAT MODAL -->
+  <div id="game-over-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 p-6 text-center shadow-2xl animate-pop">
+      <div id="modal-icon" class="text-5xl mb-3">&#127942;</div>
+      <h2 id="modal-title" class="text-2xl font-extrabold tracking-tight text-white mb-1">Victory!</h2>
+      <p id="modal-subtitle" class="text-sm text-slate-400 mb-5">Your chemical combos overwhelmed the opponent.</p>
+      <div class="flex justify-center gap-3">
+        <button id="btn-modal-reset" class="px-5 py-2.5 rounded-xl font-bold text-sm bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white shadow-lg transition cursor-pointer">
+          Play Again
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // EMBEDDED DATA SCHEMAS (matches data/elements.json, molecules.json, reactions.json)
+    // =========================================================================
+    const ELEMENTS_DATA = {
+      elements: [
+        { id: "H", name: "Hydrogen", valence: 1, rarity: "common", color: "#60a5fa" },
+        { id: "O", name: "Oxygen", valence: 2, rarity: "common", color: "#f87171" },
+        { id: "C", name: "Carbon", valence: 4, rarity: "common", color: "#94a3b8" },
+        { id: "Na", name: "Sodium", valence: 1, rarity: "uncommon", color: "#fbbf24" },
+        { id: "Cl", name: "Chlorine", valence: 1, rarity: "uncommon", color: "#4ade80" }
+      ]
+    };
+
+    const MOLECULES_DATA = {
+      molecules: [
+        { id: "H2", name: "Hydrogen Gas", atoms: { H: 2 }, role: "fuel", on_bond: { type: "draw", value: 1 } },
+        { id: "O2", name: "Oxygen Gas", atoms: { O: 2 }, role: "oxidizer", on_bond: { type: "energy", value: 1 } },
+        { id: "H2O", name: "Water", atoms: { H: 2, O: 1 }, role: "solvent", on_bond: { type: "shield", value: 4 } },
+        { id: "CO2", name: "Carbon Dioxide", atoms: { C: 1, O: 2 }, role: "gas", on_bond: { type: "damage", value: 2 } },
+        { id: "HCl", name: "Hydrochloric Acid", atoms: { H: 1, Cl: 1 }, role: "acid", on_bond: { type: "pierce_shield", value: 3 } },
+        { id: "NaCl", name: "Salt", atoms: { Na: 1, Cl: 1 }, role: "crystal", on_bond: { type: "shield", value: 6 } }
+      ]
+    };
+
+    const REACTIONS_DATA = {
+      reactions: [
+        {
+          id: "h2_combustion",
+          name: "Hydrogen Ignition",
+          inputs: { H2: 2, O2: 1 },
+          catalyst: "SPARK",
+          effects: [{ type: "damage", value: 12 }],
+          byproducts: { H2O: 2 },
+          auto_chain: false
+        },
+        {
+          id: "electrolysis",
+          name: "Electrolysis Loop",
+          inputs: { H2O: 2 },
+          catalyst: "ELECTROLYSIS",
+          effects: [{ type: "energy", value: 1 }],
+          byproducts: { H2: 2, O2: 1 },
+          auto_chain: false
+        },
+        {
+          id: "acid_neutralization",
+          name: "Acid-Base Neutralization",
+          inputs: { HCl: 1, H2O: 1 },
+          catalyst: "HEAT",
+          effects: [
+            { type: "shield", value: 8 },
+            { type: "clear_debuffs", value: 1 }
+          ],
+          byproducts: {},
+          auto_chain: false
+        }
+      ]
+    };
+
+    const CATALYSTS = {
+      SPARK: { id: "SPARK", name: "Spark", color: "#fb923c", symbol: "&#9889;", desc: "Ignites H₂ + O₂" },
+      ELECTROLYSIS: { id: "ELECTROLYSIS", name: "Electrolysis", color: "#38bdf8", symbol: "&#9879;", desc: "Splits 2 H₂O" },
+      HEAT: { id: "HEAT", name: "Heat", color: "#f43f5e", symbol: "&#128293;", desc: "Drives neutralization" }
+    };
+
+    // Quick lookup maps
+    const ELEMENTS_BY_ID = Object.fromEntries(ELEMENTS_DATA.elements.map(e => [e.id, e]));
+    const MOLECULES_BY_ID = Object.fromEntries(MOLECULES_DATA.molecules.map(m => [m.id, m]));
+    const REACTIONS_BY_ID = Object.fromEntries(REACTIONS_DATA.reactions.map(r => [r.id, r]));
+
+    // =========================================================================
+    // FORMATTING HELPERS
+    // =========================================================================
+    const SUBSCRIPT_MAP = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉' };
+
+    function formatFormula(formula) {
+      return String(formula).replace(/\d/g, d => SUBSCRIPT_MAP[d] || d);
+    }
+
+    function formatCountMap(map) {
+      const entries = Object.entries(map || {}).filter(([, qty]) => qty > 0);
+      if (entries.length === 0) return 'None';
+      return entries.map(([id, qty]) => `${qty > 1 ? qty + '× ' : ''}${formatFormula(id)}`).join(' + ');
+    }
+
+    function formatEffectText(eff, multiplier = 1) {
+      const scaled = Math.round(eff.value * multiplier);
+      switch (eff.type) {
+        case 'damage': return `${scaled} DMG`;
+        case 'shield': return `+${scaled} SHD`;
+        case 'pierce_shield': return `Pierce ${scaled} SHD`;
+        case 'energy': return `+${eff.value} Energy`;
+        case 'draw': return `Draw ${eff.value}`;
+        case 'clear_debuffs': return `Clear Debuffs`;
+        default: return `${eff.type} ${scaled}`;
+      }
+    }
+
+    function hasCounts(pool, required) {
+      return Object.entries(required).every(([k, qty]) => (pool[k] || 0) >= qty);
+    }
+
+    function addCounts(pool, delta) {
+      for (const [k, qty] of Object.entries(delta)) {
+        const next = (pool[k] || 0) + qty;
+        if (next > 0) pool[k] = next;
+        else delete pool[k];
+      }
+    }
+
+    function subCounts(pool, delta) {
+      for (const [k, qty] of Object.entries(delta)) {
+        const next = (pool[k] || 0) - qty;
+        if (next > 0) pool[k] = next;
+        else delete pool[k];
+      }
+    }
+
+    // =========================================================================
+    // GAME STATE & CORE ENGINE (Mirrors scripts/engine.py)
+    // =========================================================================
+    function buildStarterDeck() {
+      return [
+        "H", "H", "H", "H", "H", "H",
+        "O", "O", "O", "O", "O",
+        "C", "C",
+        "Na", "Na",
+        "Cl", "Cl",
+        "SPARK", "SPARK",
+        "ELECTROLYSIS", "ELECTROLYSIS",
+        "HEAT"
+      ];
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    let state = null;
+
+    function newGame() {
+      state = {
+        turn: 1,
+        comboCount: 0,
+        winner: null,
+        player: {
+          hp: 30,
+          shield: 0,
+          energy: 2,
+          hand: [],
+          beaker: {},
+          bench: { H2: 1, O2: 1 }, // Start with 1 H2 and 1 O2 on bench so players can test combos fast!
+          deck: shuffle(buildStarterDeck()),
+          discard: []
+        },
+        opponent: {
+          hp: 30,
+          shield: 0
+        },
+        log: []
+      };
+
+      // Guarantee a playable opening hand with at least 1 catalyst
+      drawCards(6);
+      if (!state.player.hand.some(c => CATALYSTS[c])) {
+        state.player.hand[0] = "SPARK";
+      }
+
+      addLog("Lab initialized! Starter bench seeded with H₂ + O₂.", "info");
+      addLog("Click elements to stage in Beaker, Bond molecules, then React!", "info");
+      document.getElementById('game-over-modal').classList.add('hidden');
+      document.getElementById('game-over-modal').classList.remove('flex');
+      render();
+    }
+
+    function drawOne() {
+      const p = state.player;
+      if (p.deck.length === 0) {
+        if (p.discard.length === 0) return false;
+        p.deck = shuffle(p.discard);
+        p.discard = [];
+        addLog("Reshuffled discard pile into deck.", "info");
+      }
+      p.hand.push(p.deck.pop());
+      return true;
+    }
+
+    function drawCards(count) {
+      for (let i = 0; i < count; i++) drawOne();
+    }
+
+    function addLog(message, kind = "normal") {
+      state.log.unshift({ message, kind, turn: state.turn });
+      if (state.log.length > 40) state.log.pop();
+    }
+
+    function applyEffect(eff, targetIsOpponent = true, multiplier = 1) {
+      const attacker = targetIsOpponent ? state.player : state.opponent;
+      const defender = targetIsOpponent ? state.opponent : state.player;
+      const scaled = Math.round(eff.value * multiplier);
+
+      if (eff.type === 'damage') {
+        const absorbed = Math.min(defender.shield, scaled);
+        defender.shield -= absorbed;
+        const dealt = scaled - absorbed;
+        defender.hp = Math.max(0, defender.hp - dealt);
+        if (targetIsOpponent) triggerShake('opponent-hud');
+        return absorbed > 0 ? `${dealt} DMG (${absorbed} blocked)` : `${dealt} DMG`;
+      }
+      if (eff.type === 'pierce_shield') {
+        defender.shield = Math.max(0, defender.shield - scaled);
+        return `Pierced ${scaled} SHD`;
+      }
+      if (eff.type === 'shield') {
+        attacker.shield += scaled;
+        return `+${scaled} SHD`;
+      }
+      if (eff.type === 'energy') {
+        state.player.energy += eff.value;
+        return `+${eff.value} Energy`;
+      }
+      if (eff.type === 'draw') {
+        drawCards(eff.value);
+        return `Drew ${eff.value}`;
+      }
+      if (eff.type === 'clear_debuffs') {
+        return `Debuffs cleared`;
+      }
+      return '';
+    }
+
+    function moveElementToBeaker(handIndex) {
+      if (state.winner) return;
+      const cardId = state.player.hand[handIndex];
+      if (!ELEMENTS_BY_ID[cardId]) return;
+      state.player.hand.splice(handIndex, 1);
+      addCounts(state.player.beaker, { [cardId]: 1 });
+      render();
+    }
+
+    function returnAtomFromBeaker(elementId) {
+      if (state.winner || !state.player.beaker[elementId]) return;
+      subCounts(state.player.beaker, { [elementId]: 1 });
+      state.player.hand.push(elementId);
+      render();
+    }
+
+    function returnAllBeakerAtoms() {
+      if (state.winner) return;
+      for (const [id, qty] of Object.entries(state.player.beaker)) {
+        for (let i = 0; i < qty; i++) state.player.hand.push(id);
+      }
+      state.player.beaker = {};
+      render();
+    }
+
+    function bondMolecule(moleculeId) {
+      if (state.winner) return;
+      const mol = MOLECULES_BY_ID[moleculeId];
+      if (!mol || !hasCounts(state.player.beaker, mol.atoms)) return;
+
+      subCounts(state.player.beaker, mol.atoms);
+      addCounts(state.player.bench, { [moleculeId]: 1 });
+
+      let bonusText = '';
+      if (mol.on_bond) {
+        bonusText = applyEffect(mol.on_bond, true, 1);
+      }
+
+      addLog(`Bonded ${formatFormula(moleculeId)}${bonusText ? ' → ' + bonusText : ''}`, 'bond');
+      triggerPulse('lab-table');
+      checkWinner();
+      render();
+    }
+
+    function triggerReaction(reactionId) {
+      if (state.winner) return;
+      const rxn = REACTIONS_BY_ID[reactionId];
+      if (!rxn) return;
+      if (state.player.energy < 1) return;
+      if (!hasCounts(state.player.bench, rxn.inputs)) return;
+      const catIndex = state.player.hand.indexOf(rxn.catalyst);
+      if (catIndex === -1) return;
+
+      // Consume catalyst, energy, inputs
+      state.player.hand.splice(catIndex, 1);
+      state.player.discard.push(rxn.catalyst);
+      state.player.energy -= 1;
+      subCounts(state.player.bench, rxn.inputs);
+
+      // Combo multiplier
+      state.comboCount += 1;
+      const mult = 1 + 0.5 * (state.comboCount - 1);
+
+      const effectSummaries = (rxn.effects || []).map(eff => applyEffect(eff, true, mult));
+
+      if (rxn.byproducts && Object.keys(rxn.byproducts).length > 0) {
+        addCounts(state.player.bench, rxn.byproducts);
+      }
+
+      const bypText = Object.keys(rxn.byproducts || {}).length > 0
+        ? ` | Byproduct: ${formatCountMap(rxn.byproducts)}`
+        : '';
+
+      addLog(
+        `[x${mult}] ${rxn.name} (${rxn.catalyst}) → ${effectSummaries.join(', ')}${bypText}`,
+        'reaction'
+      );
+
+      triggerPulse('lab-table');
+      checkWinner();
+      render();
+    }
+
+    function endTurn() {
+      if (state.winner) return;
+
+      // Discard remaining hand
+      state.player.discard.push(...state.player.hand);
+      state.player.hand = [];
+      state.comboCount = 0;
+
+      // Simple Opponent Turn Simulation
+      const roll = Math.random();
+      const oppStatusEl = document.getElementById('opponent-status');
+      if (roll < 0.65) {
+        const dmg = 3 + Math.floor(Math.random() * 4); // 3-6 dmg
+        const absorbed = Math.min(state.player.shield, dmg);
+        state.player.shield -= absorbed;
+        const dealt = dmg - absorbed;
+        state.player.hp = Math.max(0, state.player.hp - dealt);
+        oppStatusEl.textContent = `Bot splashed acid for ${dmg} DMG (${absorbed} blocked).`;
+        addLog(`Opponent dealt ${dealt} DMG${absorbed ? ` (${absorbed} blocked by shield)` : ''}.`, 'enemy');
+      } else {
+        const shd = 3 + Math.floor(Math.random() * 3); // 3-5 shield
+        state.opponent.shield += shd;
+        oppStatusEl.textContent = `Bot crystallized +${shd} Shield.`;
+        addLog(`Opponent gained +${shd} Shield.`, 'enemy');
+      }
+
+      if (checkWinner()) {
+        render();
+        return;
+      }
+
+      // Start Next Player Turn
+      state.turn += 1;
+      state.player.energy = 2;
+      drawCards(6);
+      addLog(`--- Turn ${state.turn} Started (Energy reset to 2) ---`, 'info');
+      render();
+    }
+
+    function checkWinner() {
+      if (state.opponent.hp <= 0) {
+        state.winner = 'player';
+        showGameOver(true);
+        return true;
+      }
+      if (state.player.hp <= 0) {
+        state.winner = 'opponent';
+        showGameOver(false);
+        return true;
+      }
+      return false;
+    }
+
+    function showGameOver(playerWon) {
+      const modal = document.getElementById('game-over-modal');
+      document.getElementById('modal-icon').innerHTML = playerWon ? '&#127942;' : '&#128165;';
+      document.getElementById('modal-title').textContent = playerWon ? 'Victory!' : 'Defeat!';
+      document.getElementById('modal-title').className = playerWon
+        ? 'text-2xl font-extrabold tracking-tight text-emerald-400 mb-1'
+        : 'text-2xl font-extrabold tracking-tight text-rose-400 mb-1';
+      document.getElementById('modal-subtitle').textContent = playerWon
+        ? `You won on Turn ${state.turn} with superior chemical combos.`
+        : `The Auto-Chemist Bot overwhelmed your lab on Turn ${state.turn}.`;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function triggerPulse(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('animate-react');
+      void el.offsetWidth;
+      el.classList.add('animate-react');
+    }
+
+    function triggerShake(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('animate-shake');
+      void el.offsetWidth;
+      el.classList.add('animate-shake');
+    }
+
+    // =========================================================================
+    // RENDERING
+    // =========================================================================
+    function render() {
+      const p = state.player;
+      const o = state.opponent;
+      const nextMult = 1 + 0.5 * state.comboCount;
+
+      // Opponent HUD
+      document.getElementById('opp-hp').textContent = o.hp;
+      document.getElementById('opp-shield').textContent = o.shield;
+      document.getElementById('opp-hp-bar').style.width = `${(o.hp / 30) * 100}%`;
+
+      // Player Stats
+      document.getElementById('player-hp').textContent = p.hp;
+      document.getElementById('player-shield').textContent = p.shield;
+      document.getElementById('player-energy').textContent = p.energy;
+      document.getElementById('combo-counter').textContent = state.comboCount;
+      document.getElementById('player-hp-bar').style.width = `${(p.hp / 30) * 100}%`;
+      document.getElementById('deck-count').textContent = p.deck.length;
+      document.getElementById('discard-count').textContent = p.discard.length;
+      document.getElementById('deck-count-sm').textContent = p.deck.length;
+      document.getElementById('discard-count-sm').textContent = p.discard.length;
+      document.getElementById('turn-badge').textContent = `Turn ${state.turn}`;
+      document.getElementById('next-combo-badge').textContent = `Next: x${nextMult}`;
+
+      // Active Bench
+      const benchEntries = Object.entries(p.bench).filter(([, qty]) => qty > 0);
+      const totalMols = benchEntries.reduce((sum, [, qty]) => sum + qty, 0);
+      document.getElementById('bench-total').textContent = `${totalMols} mol${totalMols === 1 ? '' : 's'}`;
+
+      const benchGrid = document.getElementById('bench-grid');
+      if (benchEntries.length === 0) {
+        benchGrid.innerHTML = `<div class="col-span-full flex items-center justify-center h-28 rounded-xl border border-dashed border-slate-700 text-xs text-slate-500">Bench is empty — Bond atoms below!</div>`;
+      } else {
+        benchGrid.innerHTML = benchEntries.map(([id, qty]) => {
+          const mol = MOLECULES_BY_ID[id];
+          return `
+            <div class="relative rounded-xl bg-slate-800/90 border border-slate-600/80 p-3 flex flex-col items-center justify-center text-center shadow-md animate-pop">
+              <span class="absolute -top-2 -right-2 px-2 py-0.5 rounded-full bg-sky-500 text-slate-950 font-mono text-xs font-extrabold shadow">&times;${qty}</span>
+              <span class="font-mono text-xl font-extrabold text-white tracking-tight">${formatFormula(id)}</span>
+              <span class="text-[11px] font-medium text-slate-300 mt-0.5 truncate max-w-full">${mol.name}</span>
+              <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-900/90 text-slate-400 border border-slate-700 mt-1.5">${mol.role}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Reactions Panel
+      const reactionsList = document.getElementById('reactions-list');
+      reactionsList.innerHTML = REACTIONS_DATA.reactions.map(rxn => {
+        const hasInputs = hasCounts(p.bench, rxn.inputs);
+        const hasCatalyst = p.hand.includes(rxn.catalyst);
+        const hasEnergy = p.energy >= 1;
+        const canReact = hasInputs && hasCatalyst && hasEnergy && !state.winner;
+
+        const effectLine = (rxn.effects || []).map(eff => formatEffectText(eff, nextMult)).join(' • ');
+        const byproductLine = Object.keys(rxn.byproducts || {}).length > 0
+          ? formatCountMap(rxn.byproducts)
+          : 'None';
+
+        const cat = CATALYSTS[rxn.catalyst];
+        return `
+          <button
+            data-reaction="${rxn.id}"
+            ${canReact ? '' : 'disabled'}
+            class="reaction-btn w-full text-left rounded-xl p-3 border transition cursor-pointer disabled:cursor-not-allowed ${
+              canReact
+                ? 'bg-gradient-to-br from-amber-500/20 to-orange-600/15 border-amber-400/70 glow-reaction card-hover text-white'
+                : 'bg-slate-800/45 border-slate-700/60 text-slate-400 opacity-70'
+            }"
+          >
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-xs sm:text-sm font-bold ${canReact ? 'text-amber-200' : 'text-slate-300'}">${rxn.name}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full border ${
+                hasCatalyst ? 'bg-orange-500/20 text-orange-200 border-orange-400/50' : 'bg-slate-900 text-slate-500 border-slate-700'
+              }">${cat ? cat.id : rxn.catalyst}</span>
+            </div>
+            <div class="text-[11px] font-mono ${hasInputs ? 'text-sky-300' : 'text-slate-500'}">
+              In: ${formatCountMap(rxn.inputs)}
+            </div>
+            <div class="flex items-center justify-between text-[11px] mt-1.5 pt-1.5 border-t border-slate-700/50">
+              <span class="font-semibold ${canReact ? 'text-emerald-300' : 'text-slate-400'}">${effectLine}</span>
+              <span class="text-[10px] text-slate-400 font-mono">Out: ${byproductLine}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      reactionsList.querySelectorAll('.reaction-btn').forEach(btn => {
+        btn.addEventListener('click', () => triggerReaction(btn.dataset.reaction));
+      });
+
+      // Reaction Log
+      const logEl = document.getElementById('reaction-log');
+      logEl.innerHTML = state.log.map(entry => {
+        let colorClass = 'text-slate-300 bg-slate-800/50 border-slate-700/50';
+        if (entry.kind === 'reaction') colorClass = 'text-amber-200 bg-amber-500/10 border-amber-500/30';
+        else if (entry.kind === 'bond') colorClass = 'text-teal-200 bg-teal-500/10 border-teal-500/30';
+        else if (entry.kind === 'enemy') colorClass = 'text-rose-200 bg-rose-500/10 border-rose-500/30';
+        return `<div class="px-2.5 py-1.5 rounded-lg border ${colorClass} leading-snug">${entry.message}</div>`;
+      }).join('');
+
+      // Staging Beaker
+      const beakerEntries = Object.entries(p.beaker).filter(([, qty]) => qty > 0);
+      const beakerEl = document.getElementById('beaker-atoms');
+      if (beakerEntries.length === 0) {
+        beakerEl.innerHTML = `<span class="text-xs text-slate-500 italic">Empty — click Element cards in your hand</span>`;
+      } else {
+        beakerEl.innerHTML = beakerEntries.map(([id, qty]) => {
+          const el = ELEMENTS_BY_ID[id];
+          return `
+            <button data-atom="${id}" class="beaker-atom-btn flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border transition cursor-pointer" style="border-color: ${el.color}88">
+              <span class="font-mono font-extrabold text-sm" style="color: ${el.color}">${id}</span>
+              <span class="text-xs font-mono text-slate-200">&times;${qty}</span>
+            </button>
+          `;
+        }).join('');
+        beakerEl.querySelectorAll('.beaker-atom-btn').forEach(btn => {
+          btn.addEventListener('click', () => returnAtomFromBeaker(btn.dataset.atom));
+        });
+      }
+
+      // Available Bonds
+      const bondsGrid = document.getElementById('bonds-grid');
+      bondsGrid.innerHTML = MOLECULES_DATA.molecules.map(mol => {
+        const canBond = hasCounts(p.beaker, mol.atoms) && !state.winner;
+        const recipe = Object.entries(mol.atoms).map(([k, v]) => `${v > 1 ? v : ''}${k}`).join('+');
+        return `
+          <button
+            data-bond="${mol.id}"
+            ${canBond ? '' : 'disabled'}
+            class="bond-btn px-2.5 py-1.5 rounded-lg border text-left transition cursor-pointer disabled:cursor-not-allowed ${
+              canBond
+                ? 'bg-teal-500/20 border-teal-400/80 text-white glow-ready card-hover'
+                : 'bg-slate-900/70 border-slate-700/70 text-slate-500 opacity-65'
+            }"
+          >
+            <div class="flex items-center gap-1.5">
+              <span class="font-mono text-xs sm:text-sm font-extrabold ${canBond ? 'text-teal-200' : 'text-slate-400'}">${formatFormula(mol.id)}</span>
+              <span class="text-[10px] font-mono opacity-80">(${recipe})</span>
+            </div>
+            <div class="text-[10px] ${canBond ? 'text-sky-300' : 'text-slate-500'}">On Bond: ${formatEffectText(mol.on_bond)}</div>
+          </button>
+        `;
+      }).join('');
+
+      bondsGrid.querySelectorAll('.bond-btn').forEach(btn => {
+        btn.addEventListener('click', () => bondMolecule(btn.dataset.bond));
+      });
+
+      // Interactive Hand
+      const handEl = document.getElementById('hand-container');
+      if (p.hand.length === 0) {
+        handEl.innerHTML = `<div class="text-xs text-slate-500 italic py-4">Hand empty — click End Turn to draw 6 new cards.</div>`;
+      } else {
+        handEl.innerHTML = p.hand.map((cardId, idx) => {
+          const elem = ELEMENTS_BY_ID[cardId];
+          if (elem) {
+            return `
+              <button
+                data-hand-index="${idx}"
+                class="hand-card card-hover shrink-0 w-[86px] sm:w-[96px] rounded-xl bg-slate-800/95 border-2 p-2.5 flex flex-col justify-between items-center text-center shadow-lg cursor-pointer"
+                style="border-color: ${elem.color}aa; box-shadow: 0 4px 14px ${elem.color}22;"
+              >
+                <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 w-full flex justify-between">
+                  <span>EL</span>
+                  <span style="color: ${elem.color}">V${elem.valence}</span>
+                </span>
+                <span class="font-mono text-3xl font-extrabold my-1.5" style="color: ${elem.color}">${elem.id}</span>
+                <span class="text-[11px] font-semibold text-slate-200 truncate w-full">${elem.name}</span>
+              </button>
+            `;
+          }
+          const cat = CATALYSTS[cardId];
+          return `
+            <div
+              class="shrink-0 w-[104px] sm:w-[114px] rounded-xl bg-gradient-to-b from-slate-800 to-slate-900 border-2 p-2.5 flex flex-col justify-between items-center text-center shadow-lg select-none"
+              style="border-color: ${cat.color}cc; box-shadow: 0 4px 16px ${cat.color}28;"
+            >
+              <span class="text-[10px] font-mono uppercase tracking-wider font-bold" style="color: ${cat.color}">CATALYST</span>
+              <span class="text-2xl my-1">${cat.symbol}</span>
+              <span class="font-mono text-[11px] font-extrabold text-white tracking-tight leading-tight">${cat.id}</span>
+              <span class="text-[10px] text-slate-400 leading-tight mt-0.5">${cat.desc}</span>
+            </div>
+          `;
+        }).join('');
+
+        handEl.querySelectorAll('.hand-card').forEach(btn => {
+          btn.addEventListener('click', () => moveElementToBeaker(Number(btn.dataset.handIndex)));
+        });
+      }
+    }
+
+    // Event Bindings
+    document.getElementById('btn-clear-beaker').addEventListener('click', returnAllBeakerAtoms);
+    document.getElementById('btn-end-turn').addEventListener('click', endTurn);
+    document.getElementById('btn-reset').addEventListener('click', newGame);
+    document.getElementById('btn-modal-reset').addEventListener('click', newGame);
+
+    // Boot
+    newGame();
+  </script>
+</body>
+</html>
