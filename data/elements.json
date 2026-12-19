@@ -1,1 +1,9 @@
-
+{
+  "elements": [
+    { "id": "H", "name": "Hydrogen", "valence": 1, "rarity": "common", "color": "#60a5fa" },
+    { "id": "O", "name": "Oxygen", "valence": 2, "rarity": "common", "color": "#f87171" },
+    { "id": "C", "name": "Carbon", "valence": 4, "rarity": "common", "color": "#94a3b8" },
+    { "id": "Na", "name": "Sodium", "valence": 1, "rarity": "uncommon", "color": "#fbbf24" },
+    { "id": "Cl", "name": "Chlorine", "valence": 1, "rarity": "uncommon", "color": "#4ade80" }
+  ]
+}
