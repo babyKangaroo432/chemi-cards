@@ -31,7 +31,7 @@
         { "type": "shield", "value": 8 },
         { "type": "clear_debuffs", "value": 1 }
       ],
-      "byproducts": { "CO2": 0 },
+      "byproducts": {},
       "auto_chain": false
     }
   ]
