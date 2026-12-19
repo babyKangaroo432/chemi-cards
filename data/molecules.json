@@ -1,1 +1,46 @@
-
+{
+  "molecules": [
+    {
+      "id": "H2",
+      "name": "Hydrogen Gas",
+      "atoms": { "H": 2 },
+      "role": "fuel",
+      "on_bond": { "type": "draw", "value": 1 }
+    },
+    {
+      "id": "O2",
+      "name": "Oxygen Gas",
+      "atoms": { "O": 2 },
+      "role": "oxidizer",
+      "on_bond": { "type": "energy", "value": 1 }
+    },
+    {
+      "id": "H2O",
+      "name": "Water",
+      "atoms": { "H": 2, "O": 1 },
+      "role": "solvent",
+      "on_bond": { "type": "shield", "value": 4 }
+    },
+    {
+      "id": "CO2",
+      "name": "Carbon Dioxide",
+      "atoms": { "C": 1, "O": 2 },
+      "role": "gas",
+      "on_bond": { "type": "damage", "value": 2 }
+    },
+    {
+      "id": "HCl",
+      "name": "Hydrochloric Acid",
+      "atoms": { "H": 1, "Cl": 1 },
+      "role": "acid",
+      "on_bond": { "type": "pierce_shield", "value": 3 }
+    },
+    {
+      "id": "NaCl",
+      "name": "Salt",
+      "atoms": { "Na": 1, "Cl": 1 },
+      "role": "crystal",
+      "on_bond": { "type": "shield", "value": 6 }
+    }
+  ]
+}
