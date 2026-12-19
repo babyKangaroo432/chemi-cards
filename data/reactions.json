@@ -1,1 +1,38 @@
-
+{
+  "reactions": [
+    {
+      "id": "h2_combustion",
+      "name": "Hydrogen Ignition",
+      "inputs": { "H2": 2, "O2": 1 },
+      "catalyst": "SPARK",
+      "effects": [
+        { "type": "damage", "value": 12 }
+      ],
+      "byproducts": { "H2O": 2 },
+      "auto_chain": false
+    },
+    {
+      "id": "electrolysis",
+      "name": "Electrolysis Loop",
+      "inputs": { "H2O": 2 },
+      "catalyst": "ELECTROLYSIS",
+      "effects": [
+        { "type": "energy", "value": 1 }
+      ],
+      "byproducts": { "H2": 2, "O2": 1 },
+      "auto_chain": false
+    },
+    {
+      "id": "acid_neutralization",
+      "name": "Acid-Base Neutralization",
+      "inputs": { "HCl": 1, "H2O": 1 },
+      "catalyst": "HEAT",
+      "effects": [
+        { "type": "shield", "value": 8 },
+        { "type": "clear_debuffs", "value": 1 }
+      ],
+      "byproducts": { "CO2": 0 },
+      "auto_chain": false
+    }
+  ]
+}
